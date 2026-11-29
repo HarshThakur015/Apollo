@@ -49,9 +49,33 @@ def _call_groq(
                 "tool_use_failed" in error_text
                 or "Tool choice is none, but model called a tool" in error_text
             )
-            if is_tool_failure and kwargs["model"].startswith("openai/gpt-oss"):
-                kwargs["model"] = "llama-3.3-70b-versatile"
-                continue
+            is_model_not_found = (
+                "model_not_found" in error_text
+                or "does not exist or you do not have access" in error_text
+            )
+
+            if is_tool_failure or is_model_not_found:
+                try:
+                    available = [m.id for m in client.models.list().data]
+                    preferences = (
+                        "llama-3.1-8b-instant",
+                        "llama-3.3-70b-versatile",
+                        "openai/gpt-oss-20b",
+                        "openai/gpt-oss-120b",
+                        "qwen/qwen3-32b",
+                        "moonshotai/kimi-k2-instruct-0905",
+                        "meta-llama/llama-4-scout-17b-16e-instruct",
+                        "gemma2-9b-it",
+                    )
+                    replacement = next(
+                        (name for name in preferences if name in available),
+                        next((name for name in available if "whisper" not in name.lower()), None),
+                    )
+                    if replacement and replacement != kwargs["model"]:
+                        kwargs["model"] = replacement
+                        continue
+                except Exception:
+                    pass
             raise
     return "", {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "elapsed_s": 0.0}
 

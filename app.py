@@ -195,8 +195,8 @@ with st.sidebar:
         model = st.selectbox(
             "Generator Model (Fast)",
             options=[
-                "llama-3.3-70b-versatile",
                 "llama-3.1-8b-instant",
+                "llama-3.3-70b-versatile",
                 "openai/gpt-oss-20b",
                 "openai/gpt-oss-120b",
             ],
@@ -206,8 +206,8 @@ with st.sidebar:
         critic_model = st.selectbox(
             "Critic / Evaluator Model",
             options=[
-                "llama-3.3-70b-versatile",
                 "llama-3.1-8b-instant",
+                "llama-3.3-70b-versatile",
                 "openai/gpt-oss-120b",
                 "openai/gpt-oss-20b",
             ],
@@ -218,8 +218,8 @@ with st.sidebar:
 
 # Read settings from session_state so they're accessible outside sidebar
 api_key = st.session_state.get("api_key_input", _groq_key)
-model = st.session_state.get("model_select", "llama-3.3-70b-versatile")
-critic_model = st.session_state.get("critic_model_select", "llama-3.3-70b-versatile")
+model = st.session_state.get("model_select", "llama-3.1-8b-instant")
+critic_model = st.session_state.get("critic_model_select", "llama-3.1-8b-instant")
 max_loop = st.session_state.get("max_loop_slider", 3)
 
 
