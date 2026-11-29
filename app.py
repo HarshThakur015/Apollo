@@ -185,12 +185,13 @@ with st.sidebar:
 
     st.divider()
     with st.expander("⚙️ Settings", expanded=False):
-        api_key = st.text_input(
-            "Groq API Key",
-            value=_groq_key,
+        viewer_api_key = st.text_input(
+            "Groq API Key (optional)",
+            value="",
             type="password",
-            help="Free-tier key from console.groq.com",
-            key="api_key_input",
+            placeholder="Leave empty to use the app's built-in key",
+            help="Use your own free-tier Groq key. It is never populated or displayed by this app.",
+            key="viewer_api_key_input",
         )
         model = st.selectbox(
             "Generator Model (Fast)",
@@ -217,7 +218,8 @@ with st.sidebar:
         max_loop = st.slider("Max Loops (k)", min_value=1, max_value=5, value=3, key="max_loop_slider")
 
 # Read settings from session_state so they're accessible outside sidebar
-api_key = st.session_state.get("api_key_input", _groq_key)
+viewer_api_key = st.session_state.get("viewer_api_key_input", "").strip()
+api_key = viewer_api_key or _groq_key
 model = st.session_state.get("model_select", "llama-3.1-8b-instant")
 critic_model = st.session_state.get("critic_model_select", "llama-3.1-8b-instant")
 max_loop = st.session_state.get("max_loop_slider", 3)
@@ -289,4 +291,12 @@ if "_pending_prompt" in st.session_state:
             current_chat["updated_at"] = time.time()
             save_chats(st.session_state.chats)
         except Exception as exc:
-            st.error(f"Error calling Groq API: {exc}")
+            error_text = str(exc).lower()
+            if "invalid_api_key" in error_text or "401" in error_text:
+                st.warning("The built-in API key is unavailable. Enter your own Groq API key in Settings.")
+            elif "rate_limit" in error_text or "429" in error_text:
+                st.warning("Groq is temporarily busy or has reached a usage limit. Please wait briefly and try again.")
+            elif "json_validate_failed" in error_text or "failed_generation" in error_text:
+                st.warning("The model returned an invalid internal format. Please retry the question.")
+            else:
+                st.warning("The AI service could not complete this request. Please retry in a moment.")

@@ -76,18 +76,33 @@ def _call_groq(
                         continue
                 except Exception:
                     pass
+            is_json_failure = (
+                "json_validate_failed" in error_text
+                or "invalid_request_error" in error_text and "json" in error_text.lower()
+            )
+            if json_mode and is_json_failure:
+                kwargs.pop("response_format", None)
+                continue
             raise
     return "", {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "elapsed_s": 0.0}
 
 
 def _parse_json(raw: str, fallback: dict[str, Any]) -> dict[str, Any]:
-    """Parse JSON from model output, stripping markdown fences if present."""
+    """Parse JSON from model output, including fenced or surrounded JSON."""
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip(), flags=re.DOTALL)
-    try:
-        data = json.loads(cleaned)
-        return data if isinstance(data, dict) else fallback
-    except json.JSONDecodeError:
-        return fallback
+    candidates = [cleaned]
+    brace_match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+    if brace_match:
+        candidates.append(brace_match.group(0))
+
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+            if isinstance(data, dict):
+                return data
+        except json.JSONDecodeError:
+            continue
+    return fallback
 
 
 def search_web(query: str, max_results: int = 4) -> list[dict[str, str]]:
@@ -155,7 +170,7 @@ def analyze_query(
         client,
         model,
         [{"role": "user", "content": prompt}],
-        json_mode=True,
+        json_mode=False,
         temperature=0.1,
     )
     parsed = _parse_json(
@@ -247,7 +262,7 @@ def evaluate_answer(
         client,
         model,
         [{"role": "user", "content": prompt}],
-        json_mode=True,
+        json_mode=False,
         temperature=0.1,
     )
     return _parse_json(raw, {"is_perfect": True, "feedback": "Evaluation fallback."}), metrics
