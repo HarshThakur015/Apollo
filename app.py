@@ -12,6 +12,12 @@ from storage import create_chat, load_chats, save_chats
 
 load_dotenv()
 
+try:
+    _secret_groq_key = st.secrets.get("GROQ_API_KEY", "")
+except Exception:
+    _secret_groq_key = ""
+_groq_key = os.getenv("GROQ_API_KEY", "") or _secret_groq_key
+
 st.set_page_config(page_title="Apollo Chat", page_icon="🤖", layout="centered")
 
 st.markdown(
@@ -181,7 +187,7 @@ with st.sidebar:
     with st.expander("⚙️ Settings", expanded=False):
         api_key = st.text_input(
             "Groq API Key",
-            value=os.getenv("GROQ_API_KEY", ""),
+            value=_groq_key,
             type="password",
             help="Free-tier key from console.groq.com",
             key="api_key_input",
@@ -189,10 +195,10 @@ with st.sidebar:
         model = st.selectbox(
             "Generator Model (Fast)",
             options=[
+                "llama-3.3-70b-versatile",
+                "llama-3.1-8b-instant",
                 "openai/gpt-oss-20b",
                 "openai/gpt-oss-120b",
-                "llama-3.1-8b-instant",
-                "llama-3.3-70b-versatile",
             ],
             index=0,
             key="model_select",
@@ -200,10 +206,10 @@ with st.sidebar:
         critic_model = st.selectbox(
             "Critic / Evaluator Model",
             options=[
-                "openai/gpt-oss-120b",
-                "openai/gpt-oss-20b",
                 "llama-3.3-70b-versatile",
                 "llama-3.1-8b-instant",
+                "openai/gpt-oss-120b",
+                "openai/gpt-oss-20b",
             ],
             index=0,
             key="critic_model_select",
@@ -211,9 +217,9 @@ with st.sidebar:
         max_loop = st.slider("Max Loops (k)", min_value=1, max_value=5, value=3, key="max_loop_slider")
 
 # Read settings from session_state so they're accessible outside sidebar
-api_key = st.session_state.get("api_key_input", os.getenv("GROQ_API_KEY", ""))
-model = st.session_state.get("model_select", "openai/gpt-oss-20b")
-critic_model = st.session_state.get("critic_model_select", "openai/gpt-oss-120b")
+api_key = st.session_state.get("api_key_input", _groq_key)
+model = st.session_state.get("model_select", "llama-3.3-70b-versatile")
+critic_model = st.session_state.get("critic_model_select", "llama-3.3-70b-versatile")
 max_loop = st.session_state.get("max_loop_slider", 3)
 
 

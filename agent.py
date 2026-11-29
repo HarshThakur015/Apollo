@@ -43,6 +43,16 @@ def _call_groq(
             if attempt == 2:
                 raise
             time.sleep(2 * (attempt + 1))
+        except Exception as exc:
+            error_text = str(exc)
+            is_tool_failure = (
+                "tool_use_failed" in error_text
+                or "Tool choice is none, but model called a tool" in error_text
+            )
+            if is_tool_failure and kwargs["model"].startswith("openai/gpt-oss"):
+                kwargs["model"] = "llama-3.3-70b-versatile"
+                continue
+            raise
     return "", {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "elapsed_s": 0.0}
 
 
