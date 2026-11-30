@@ -138,17 +138,54 @@ def _is_trivial_query(query: str) -> bool:
     return normalized in trivial_phrases
 
 
-def _format_history(history: list[dict[str, str]], limit: int = 6) -> str:
+def _format_history(history: list[dict[str, str]], limit: int = 4) -> str:
     """Format recent chat turns as compact context."""
     recent = history[-limit:]
     return "\n".join(f"{m['role'].capitalize()}: {m['content']}" for m in recent)
 
 
+def _build_context(
+    client: Groq, model: str, history: list[dict[str, str]]
+) -> tuple[str, list[dict[str, str]]]:
+    """Hybrid context: summarize up to 10 older messages (100-150 words) + last 4 verbatim."""
+    if len(history) <= 4:
+        return "", history
+
+    recent = history[-4:]
+    older = history[-14:-4]
+    older_text = "\n".join(f"{m['role'].capitalize()}: {m['content']}" for m in older)
+    try:
+        summary, _ = _call_groq(
+            client,
+            model,
+            [
+                {
+                    "role": "user",
+                    "content": (
+                        "Summarize this conversation excerpt in 100-150 words, preserving key facts, "
+                        "user preferences, decisions, and entities:\n\n"
+                        f"{older_text}"
+                    ),
+                }
+            ],
+            json_mode=False,
+            temperature=0.2,
+        )
+        return summary.strip(), recent
+    except Exception:
+        return "", recent
+
+
 def analyze_query(
-    client: Groq, model: str, query: str, history: list[dict[str, str]]
+    client: Groq,
+    model: str,
+    query: str,
+    history: list[dict[str, str]],
+    summary: str = "",
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Determine intent, whether direct answer suffices, and if web search is needed."""
     history_text = _format_history(history)
+    summary_block = f"Earlier summary:\n{summary}\n\n" if summary else ""
     today = date.today().strftime("%B %d, %Y")
     prompt = (
         f"Today's date is {today}.\n"
@@ -163,6 +200,7 @@ def analyze_query(
         "to the search query so results are as current as possible.\n"
         '3. "expected_output" (string): 1-2 sentences describing what the user is asking '
         "for and what a complete, accurate answer must cover.\n\n"
+        f"{summary_block}"
         f"Recent conversation:\n{history_text or 'None'}\n\n"
         f"User query: {query}"
     )
@@ -193,8 +231,10 @@ def generate_answer(
     search_results: list[dict[str, str]],
     previous_draft: str | None = None,
     feedback: str | None = None,
+    summary: str = "",
 ) -> tuple[str, dict[str, Any]]:
     """Generate an initial answer or refine a previous draft using evaluator feedback."""
+    summary_note = f" Earlier conversation summary: {summary}" if summary else ""
     messages: list[dict[str, str]] = [
         {
             "role": "system",
@@ -204,11 +244,11 @@ def generate_answer(
                 "NEVER invent, guess, or fabricate URLs or links. "
                 "Only use exact URLs provided in the Web search context; "
                 "if no Web search context is provided, do not include any URLs. "
-                f"Target output criteria: {expected_output}"
+                f"Target output criteria: {expected_output}{summary_note}"
             ),
         }
     ]
-    messages.extend(history[-6:])
+    messages.extend(history[-4:])
 
     search_block = ""
     if search_results:
@@ -335,7 +375,8 @@ def run_chat_turn(
         return answer, None
 
     _notify("Analyzing query...")
-    analysis, analyze_metrics = analyze_query(client, critic, query, history)
+    summary, recent_history = _build_context(client, model, history)
+    analysis, analyze_metrics = analyze_query(client, critic, query, recent_history, summary=summary)
 
     search_query = analysis.get("search_query")
     search_results: list[dict[str, str]] = []
@@ -348,7 +389,7 @@ def run_chat_turn(
     if analysis.get("simple_direct"):
         _notify("Generating direct answer...")
         answer, gen_metrics = generate_answer(
-            client, model, query, history, expected_output, search_results
+            client, model, query, recent_history, expected_output, search_results, summary=summary
         )
         total_elapsed = round(time.perf_counter() - turn_start, 2)
         direct_trace: dict[str, Any] = {
@@ -388,11 +429,12 @@ def run_chat_turn(
             client,
             model,
             query,
-            history,
+            recent_history,
             expected_output,
             search_results,
             previous_draft=draft or None,
             feedback=feedback,
+            summary=summary,
         )
         _notify(f"Evaluating (loop {loop_idx}/{max_loop})...")
         evaluation, eval_metrics = evaluate_answer(

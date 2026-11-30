@@ -1,30 +1,30 @@
-"""Local JSON persistence for multi-chat history."""
+"""Browser localStorage persistence for per-user multi-chat history."""
 
 import json
 import time
 import uuid
-from pathlib import Path
 from typing import Any
 
-STORAGE_FILE = Path(__file__).parent / "chat_history.json"
+STORAGE_KEY = "apollo_chats"
 
 
-def load_chats() -> dict[str, dict[str, Any]]:
-    """Load all saved chats from local JSON file."""
-    if not STORAGE_FILE.exists():
+def load_chats(local_storage: Any) -> dict[str, dict[str, Any]]:
+    """Load all saved chats from the user's browser localStorage."""
+    raw = local_storage.getItem(STORAGE_KEY)
+    if not raw:
         return {}
+    if isinstance(raw, dict):
+        return raw
     try:
-        data = json.loads(STORAGE_FILE.read_text(encoding="utf-8"))
+        data = json.loads(raw)
         return data if isinstance(data, dict) else {}
-    except (json.JSONDecodeError, OSError):
+    except (json.JSONDecodeError, TypeError):
         return {}
 
 
-def save_chats(chats: dict[str, dict[str, Any]]) -> None:
-    """Persist all chats to local JSON file."""
-    STORAGE_FILE.write_text(
-        json.dumps(chats, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+def save_chats(local_storage: Any, chats: dict[str, dict[str, Any]]) -> None:
+    """Persist all chats to the user's browser localStorage."""
+    local_storage.setItem(STORAGE_KEY, json.dumps(chats, ensure_ascii=False))
 
 
 def create_chat() -> dict[str, Any]:
@@ -35,4 +35,3 @@ def create_chat() -> dict[str, Any]:
         "updated_at": time.time(),
         "messages": [],
     }
-

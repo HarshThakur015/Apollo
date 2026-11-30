@@ -36,7 +36,8 @@ flowchart TD
 
 - **ChatGPT-Style Sidebar**: Create new chats, switch between conversations, and delete chats with a confirmation modal.
 - **Auto-Generated Chat Titles**: New conversations are automatically named with a concise 3–5 word LLM-generated title on the first message.
-- **Local Persistence**: Chat history is saved locally in `chat_history.json`.
+- **Per-User Browser Storage**: Chat history is saved in each user's browser `localStorage` (`streamlit-local-storage`), keeping conversations isolated per browser.
+- **Hybrid Context Memory**: Summarizes up to 10 older messages (100–150 words) while keeping the last 4 messages verbatim for token-efficient multi-turn context.
 - **Live Timer & Thinking Trace**: Displays a live elapsed-time counter while running and a collapsible `Thought for X.Xs` trace showing expected output, web search results, loop drafts, evaluator feedback, and token/latency metrics.
 - **Configurable Models & Loops**: Switch Generator/Critic models (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `llama-3.1-8b-instant`, `llama-3.3-70b-versatile`) and `Max Loops (k)` (1–5) in **⚙️ Settings**.
 
@@ -72,7 +73,7 @@ flowchart TD
 ## Project Structure
 
 - `app.py` — Streamlit UI, ChatGPT-style sidebar, live timer, and collapsible trace.
-- `agent.py` — Groq client, DuckDuckGo search (`ddgs`), query analyzer, generator, evaluator loop, and title generator.
-- `storage.py` — Local JSON persistence (`chat_history.json`).
-- `requirements.txt` — Python dependencies (`streamlit`, `groq`, `python-dotenv`, `ddgs`).
+- `agent.py` — Groq client, DuckDuckGo search (`ddgs`), hybrid context builder, query analyzer, generator, evaluator loop, and title generator.
+- `storage.py` — Browser `localStorage` persistence (`apollo_chats`).
+- `requirements.txt` — Python dependencies (`streamlit`, `groq`, `python-dotenv`, `ddgs`, `streamlit-local-storage`).
 - `.env.example` — Environment variable template for `GROQ_API_KEY`.

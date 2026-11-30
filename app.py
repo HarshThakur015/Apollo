@@ -6,6 +6,7 @@ from typing import Any
 
 import streamlit as st
 from dotenv import load_dotenv
+from streamlit_local_storage import LocalStorage
 
 from agent import generate_chat_title, run_chat_turn
 from storage import create_chat, load_chats, save_chats
@@ -19,6 +20,7 @@ except Exception:
 _groq_key = os.getenv("GROQ_API_KEY", "") or _secret_groq_key
 
 st.set_page_config(page_title="Apollo Chat", page_icon="🤖", layout="centered")
+local_storage = LocalStorage()
 
 st.markdown(
     """
@@ -27,6 +29,12 @@ st.markdown(
     html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main {
         overflow-x: hidden !important;
         max-width: 100% !important;
+    }
+
+    /* Prevent Streamlit from dimming/blurring older messages while generating */
+    [data-stale="true"], .element-container[data-stale="true"] {
+        opacity: 1 !important;
+        filter: none !important;
     }
 
     /* Widen the main chat response area */
@@ -89,7 +97,7 @@ def _confirm_delete_dialog(chat_id: str, chat_title: str) -> None:
                     st.session_state.chats,
                     key=lambda c: st.session_state.chats[c].get("updated_at", 0),
                 )
-            save_chats(st.session_state.chats)
+            st.session_state["_sync_storage"] = True
             st.rerun()
 
 
@@ -130,14 +138,17 @@ def _render_trace(trace: dict[str, Any]) -> None:
                 st.markdown(f"*Draft:*\n{step['draft']}")
 
 
-# Initialize persisted chats
+# Initialize persisted chats from browser localStorage
 if "chats" not in st.session_state:
-    st.session_state.chats = load_chats()
+    st.session_state.chats = load_chats(local_storage)
+
+if st.session_state.pop("_sync_storage", False):
+    save_chats(local_storage, st.session_state.chats)
 
 if not st.session_state.chats:
     new_chat = create_chat()
     st.session_state.chats[new_chat["id"]] = new_chat
-    save_chats(st.session_state.chats)
+    save_chats(local_storage, st.session_state.chats)
 
 if (
     "current_chat_id" not in st.session_state
@@ -156,7 +167,7 @@ with st.sidebar:
         new_chat = create_chat()
         st.session_state.chats[new_chat["id"]] = new_chat
         st.session_state.current_chat_id = new_chat["id"]
-        save_chats(st.session_state.chats)
+        save_chats(local_storage, st.session_state.chats)
         st.rerun()
 
     st.markdown("### Chats")
@@ -256,7 +267,7 @@ if prompt := st.chat_input("Ask anything..."):
     # Store the pending prompt so we can generate the assistant reply after rerun
     st.session_state["_pending_prompt"] = prompt
     st.session_state["_pending_history"] = history
-    save_chats(st.session_state.chats)
+    save_chats(local_storage, st.session_state.chats)
     st.rerun()
 
 # After rerun: generate assistant response for the pending prompt
@@ -289,7 +300,7 @@ if "_pending_prompt" in st.session_state:
                 {"role": "assistant", "content": answer, "trace": trace}
             )
             current_chat["updated_at"] = time.time()
-            save_chats(st.session_state.chats)
+            save_chats(local_storage, st.session_state.chats)
         except Exception as exc:
             error_text = str(exc).lower()
             if "invalid_api_key" in error_text or "401" in error_text:
